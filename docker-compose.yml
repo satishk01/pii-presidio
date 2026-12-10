@@ -1,0 +1,96 @@
+# Local deployment of the Presidio stack behind the pii-gateway.
+#
+# Only the gateway port is published to the host. The Presidio backends sit on
+# an internal network with no exposed ports - raw PII only flows inside it.
+#
+#   cp .env.example .env          # then edit GATEWAY_API_KEYS
+#   cp config/keyring.example.json config/keyring.json   # for /v1/deanonymize
+#   docker compose up -d
+#
+# First pull of presidio-analyzer is large (spaCy model is baked in, ~1.5 GB).
+
+services:
+  presidio-analyzer:
+    image: ghcr.io/data-privacy-stack/presidio-analyzer:${PRESIDIO_TAG:-latest}
+    environment:
+      - PORT=3000
+      - ANALYZER_CONF_FILE=/conf/analyzer-conf.yaml
+      - NLP_CONF_FILE=/conf/nlp-conf.yaml
+      - RECOGNIZER_REGISTRY_CONF_FILE=/conf/recognizers-conf.yaml
+      - LOG_LEVEL=INFO
+    volumes:
+      - ./config:/conf:ro
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:3000/health',timeout=5)"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s   # first boot can be slow while the model warms up
+      retries: 10
+    restart: unless-stopped
+
+  presidio-anonymizer:
+    image: ghcr.io/data-privacy-stack/presidio-anonymizer:${PRESIDIO_TAG:-latest}
+    environment:
+      - PORT=3000
+      - LOG_LEVEL=INFO
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:3000/health',timeout=5)"]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+    restart: unless-stopped
+
+  presidio-image-redactor:
+    image: ghcr.io/data-privacy-stack/presidio-image-redactor:${PRESIDIO_TAG:-latest}
+    environment:
+      - PORT=3000
+      - LOG_LEVEL=INFO
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:3000/health',timeout=5)"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 10
+    restart: unless-stopped
+
+  gateway:
+    build: ./gateway
+    env_file: .env
+    environment:
+      - ANALYZER_URL=http://presidio-analyzer:3000
+      - ANONYMIZER_URL=http://presidio-anonymizer:3000
+      - IMAGE_REDACTOR_URL=http://presidio-image-redactor:3000
+      - POLICIES_FILE=/conf/policies.yaml
+      - KEYRING_FILE=/conf/keyring.json
+    volumes:
+      - ./config:/conf:ro
+    ports:
+      - "${GATEWAY_PORT:-8080}:8080"
+    networks:
+      - internal
+    depends_on:
+      presidio-analyzer:
+        condition: service_healthy
+      presidio-anonymizer:
+        condition: service_healthy
+      presidio-image-redactor:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8080/v1/health',timeout=5)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+networks:
+  internal:
+    driver: bridge
+    internal: false   # backends still need outbound? set true to fully isolate;
+                    # keep false only if you pull models/Ollama at runtime.

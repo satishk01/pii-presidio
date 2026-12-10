@@ -1,0 +1,32 @@
+# Local env + secrets
+.env
+config/keyring.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# Node
+node_modules/
+dist/
+
+# Java
+target/
+*.class
+
+# .NET
+bin/
+obj/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+*.log
+
+# Java SDK local artifacts
+sdks/java/lib/
+sdks/java/out/

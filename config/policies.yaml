@@ -1,0 +1,176 @@
+# Gateway policy profiles. A policy pins the detection scope (entities +
+# score_threshold) and the anonymization operators applied per entity.
+# Callers select one with "policy": "<name>"; per-request fields override it.
+#
+# Operators (Presidio built-ins):
+#   replace  - params: new_value
+#   redact   - no params (removes the entity text entirely)
+#   mask     - params: masking_char, chars_to_mask, from_end
+#   hash     - params: hash_type ("md5"|"sha256"|"sha512")
+#   encrypt  - params: key (or "key_ref" resolved server-side by the gateway)
+# "DEFAULT" operator applies to any entity without a specific entry.
+
+policies:
+
+  # Balanced default for general PII redaction in unstructured text.
+  # DATE_TIME and URL are deliberately excluded: measured on our eval corpus
+  # they produced the bulk of false positives (dates match day names,
+  # durations, phone-like digit strings; URLs fire inside email addresses).
+  # They stay enabled in the `strict` policy below.
+  default:
+    language: en
+    score_threshold: 0.4
+    entities:
+      - PERSON
+      - EMAIL_ADDRESS
+      - PHONE_NUMBER
+      - CREDIT_CARD
+      - US_SSN
+      - US_ITIN
+      - US_DRIVER_LICENSE
+      - US_PASSPORT
+      - US_BANK_NUMBER
+      - ABA_ROUTING_NUMBER
+      - IBAN_CODE
+      - CRYPTO
+      - IP_ADDRESS
+      - MAC_ADDRESS
+      - LOCATION
+      - NRP
+      - MEDICAL_LICENSE
+      - UK_NHS
+      - IN_PAN
+      - IN_AADHAAR
+      - IN_GSTIN
+      - IN_PASSPORT
+      - SG_NRIC_FIN
+      - SG_UEN
+      - AU_ABN
+      - AU_ACN
+      - AU_TFN
+      - AU_MEDICARE
+    operators:
+      DEFAULT:
+        type: replace
+        new_value: "<REDACTED>"
+      PERSON:
+        type: replace
+        new_value: "<PERSON>"
+      EMAIL_ADDRESS:
+        type: replace
+        new_value: "<EMAIL_ADDRESS>"
+      PHONE_NUMBER:
+        type: replace
+        new_value: "<PHONE_NUMBER>"
+      CREDIT_CARD:
+        type: replace
+        new_value: "<CREDIT_CARD>"
+      US_SSN:
+        type: replace
+        new_value: "<US_SSN>"
+      IP_ADDRESS:
+        type: replace
+        new_value: "<IP_ADDRESS>"
+
+  # Maximum recall: drop nothing, no threshold. Higher false-positive rate;
+  # use when missing PII is worse than over-redacting (e.g. outbound data
+  # leaving a trust zone). Includes DATE_TIME/URL and the full entity set.
+  strict:
+    language: en
+    score_threshold: 0.0
+    entities:
+      - PERSON
+      - EMAIL_ADDRESS
+      - PHONE_NUMBER
+      - CREDIT_CARD
+      - US_SSN
+      - US_ITIN
+      - US_DRIVER_LICENSE
+      - US_PASSPORT
+      - US_BANK_NUMBER
+      - ABA_ROUTING_NUMBER
+      - IBAN_CODE
+      - CRYPTO
+      - IP_ADDRESS
+      - MAC_ADDRESS
+      - LOCATION
+      - NRP
+      - DATE_TIME
+      - URL
+      - MEDICAL_LICENSE
+      - UK_NHS
+      - UK_NINO
+      - UK_PASSPORT
+      - UK_POSTCODE
+      - UK_DRIVING_LICENCE
+      - IN_PAN
+      - IN_AADHAAR
+      - IN_GSTIN
+      - IN_PASSPORT
+      - IN_VEHICLE_REGISTRATION
+      - SG_NRIC_FIN
+      - SG_UEN
+      - AU_ABN
+      - AU_ACN
+      - AU_TFN
+      - AU_MEDICARE
+      - CA_SIN
+      - CA_POSTAL_CODE
+      - UUID
+    operators:
+      DEFAULT:
+        type: redact
+
+  # Pseudonymization: same input -> same output. Keeps analytic join-ability.
+  pseudonymize:
+    language: en
+    score_threshold: 0.4
+    entities:
+      - PERSON
+      - EMAIL_ADDRESS
+      - PHONE_NUMBER
+      - CREDIT_CARD
+      - US_SSN
+      - US_ITIN
+      - US_DRIVER_LICENSE
+      - US_PASSPORT
+      - US_BANK_NUMBER
+      - IBAN_CODE
+      - IP_ADDRESS
+    operators:
+      DEFAULT:
+        type: hash
+        hash_type: sha256
+
+  # Reversible redaction: encrypt PII so /v1/deanonymize can restore it later.
+  # "key_ref" is resolved against the server-side keyring (never logged, never
+  # accepted from the client when ALLOW_INLINE_KEYS=false).
+  reversible:
+    language: en
+    score_threshold: 0.4
+    entities:
+      - PERSON
+      - EMAIL_ADDRESS
+      - PHONE_NUMBER
+      - US_SSN
+    operators:
+      DEFAULT:
+        type: encrypt
+        key_ref: default
+
+  # Minimal surface: only the highest-signal identifiers. Best precision.
+  identifiers-only:
+    language: en
+    score_threshold: 0.5
+    entities:
+      - EMAIL_ADDRESS
+      - PHONE_NUMBER
+      - CREDIT_CARD
+      - US_SSN
+      - US_ITIN
+      - US_PASSPORT
+      - IBAN_CODE
+    operators:
+      DEFAULT:
+        type: replace
+        new_value: "<REDACTED>"

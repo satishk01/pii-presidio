@@ -1,0 +1,230 @@
+################################################################################
+# PII REDACTION PLATFORM - FULL RUNBOOK (EC2 Ubuntu, docker containers)
+#
+# Copy/paste sections in order. Everything below assumes the repo folder is
+# named "PII-presidio" and sits at ~/PII-presidio on the EC2 instance.
+################################################################################
+
+
+################################################################################
+# SECTION 1 - LAUNCH THE EC2 INSTANCE (AWS console or CLI)
+################################################################################
+
+# Recommended spec (the analyzer carries a ~1.5 GB image + spaCy model):
+#   AMI:        Ubuntu Server 24.04 LTS
+#   Type:       t3.large  (2 vCPU / 8 GB)  - t3.medium works but is tight
+#   Disk:       30 GB gp3
+#   SG ports:   22  -> your IP (SSH)
+#               8080 -> your office/VPN CIDR (gateway)  [do NOT open 3001-3003]
+
+# aws cli equivalent:
+#   aws ec2 run-instances --image-id <ubuntu-24.04-ami> --instance-type t3.large \
+#       --key-name <your-keypair> --security-group-ids <sg> \
+#       --block-device-mappings '[{"DeviceName":"/dev/sda1","Ebs":{"VolumeSize":30}}]'
+
+
+################################################################################
+# SECTION 2 - INSTALL DOCKER ON THE INSTANCE
+################################################################################
+
+ssh -i <your-key>.pem ubuntu@<ec2-public-ip>
+
+sudo apt-get update && sudo apt-get upgrade -y
+sudo apt-get install -y ca-certificates curl gnupg jq
+
+sudo install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg | \
+    sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+sudo chmod a+r /etc/apt/keyrings/docker.gpg
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] \
+    https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo $VERSION_CODENAME) stable" | \
+    sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+
+sudo usermod -aG docker ubuntu && newgrp docker
+docker version && docker compose version
+
+
+################################################################################
+# SECTION 3 - GET THE CODE ONTO THE INSTANCE
+################################################################################
+
+# Option A - if this folder is in git:
+#   git clone <your-remote-url> PII-presidio && cd PII-presidio
+
+# Option B - copy from your workstation (run on YOUR machine, not the box):
+#   tar czf pii-presidio.tar.gz --exclude=.venv --exclude=presidio-upstream \
+#       --exclude=node_modules --exclude=dist --exclude=out --exclude=lib PII-presidio
+#   scp -i <your-key>.pem pii-presidio.tar.gz ubuntu@<ec2-public-ip>:~
+# then on the box:
+#   tar xzf pii-presidio.tar.gz && cd PII-presidio
+
+cd ~/PII-presidio
+
+
+################################################################################
+# SECTION 4 - CONFIGURE SECRETS + POLICIES
+################################################################################
+
+cp .env.example .env
+cp config/keyring.example.json config/keyring.json
+
+# set a real API key (any secret string; comma-separated for multiple clients)
+sed -i 's/^GATEWAY_API_KEYS=.*/GATEWAY_API_KEYS='"$(openssl rand -hex 24)"'/' .env
+grep GATEWAY_API_KEYS .env          # <- save this value, the samples need it
+
+# (optional) pin the upstream image tag for reproducibility:
+# sed -i 's/^PRESIDIO_TAG=.*/PRESIDIO_TAG=latest/' .env
+
+
+################################################################################
+# SECTION 5 - START THE STACK
+################################################################################
+
+# first pull is ~2 GB total (analyzer carries the spaCy model) - allow a few min
+docker compose up -d --build
+docker compose ps                      # wait for all "(healthy)"
+
+docker compose logs -f gateway         # ctrl-c to detach; confirms startup
+curl -s http://localhost:8080/v1/health | jq
+# -> {"status":"ok","backends":{"analyzer":"up","anonymizer":"up","image_redactor":"up"}}
+
+# 5a - BROWSER DEMO (nice for showing stakeholders)
+#   open http://<ec2-public-ip>:8080/ in your browser
+#   paste GATEWAY_API_KEYS value into the "X-API-Key" box
+#   tabs: Redact Text | Batch | Redact JSON | Encrypt->Decrypt | Redact Image
+#   sample data is prefilled; click "Load sample" to restore it
+#   (requires port 8080 open to your IP in the security group;
+#    disable in prod with ENABLE_DEMO=false in .env)
+
+
+################################################################################
+# SECTION 6 - SMOKE TEST THE GATEWAY (curl, no SDK needed)
+################################################################################
+
+export API_KEY=$(grep '^GATEWAY_API_KEYS=' .env | cut -d= -f2)
+
+# 6a - one call: detect + redact
+curl -s -H "X-API-Key: $API_KEY" -H "content-type: application/json" \
+  -d '{"text":"Hi, I am Priya Raman. Email priya.raman@acme-corp.com, SSN 449-72-1936."}' \
+  http://localhost:8080/v1/redact | jq
+# expect: {"text":"Hi, I am <PERSON>. Email <EMAIL_ADDRESS>, SSN <US_SSN>.", ...}
+
+# 6b - batch
+curl -s -H "X-API-Key: $API_KEY" -H "content-type: application/json" \
+  -d '{"text":["Contact maria.g@example.com","no pii here"]}' \
+  http://localhost:8080/v1/redact | jq '.texts'
+
+# 6c - recursive JSON
+curl -s -H "X-API-Key: $API_KEY" -H "content-type: application/json" \
+  -d '{"data":{"customer":{"name":"Fatima Khan","email":"fatima.khan@shop.co"},"vip":true}}' \
+  http://localhost:8080/v1/redact-json | jq '.data'
+
+# 6d - strict policy (maximum recall)
+curl -s -H "X-API-Key: $API_KEY" -H "content-type: application/json" \
+  -d '{"text":"Q3 review on Friday for John Smith","policy":"strict"}' \
+  http://localhost:8080/v1/redact | jq '.text'
+
+# 6e - reversible: encrypt then deanonymize via server-side keyring
+curl -s -H "X-API-Key: $API_KEY" -H "content-type: application/json" \
+  -d '{"text":"SSN 449-72-1936 is mine","entities":["US_SSN"],
+       "operators":{"US_SSN":{"type":"encrypt","key_ref":"default"}}}' \
+  http://localhost:8080/v1/redact | jq
+
+# take "text" + "results[0].items" from the response, then:
+curl -s -H "X-API-Key: $API_KEY" -H "content-type: application/json" \
+  -d '{"text":"<ENCRYPTED-TEXT>",
+       "deanonymizers":{"US_SSN":{"type":"decrypt","key_ref":"default"}},
+       "anonymizer_results":[<ITEMS-ARRAY>]}' \
+  http://localhost:8080/v1/deanonymize | jq
+
+# 6f - image redaction
+B64=$(base64 -w0 samples/data/pii-sample.png)
+curl -s -H "X-API-Key: $API_KEY" -H "content-type: application/json" \
+  -d "{\"image\":\"$B64\"}" http://localhost:8080/v1/redact-image | \
+  jq -r '.image' | base64 -d > redacted.png && echo "wrote redacted.png"
+
+# 6g - discovery + auth check
+curl -s -H "X-API-Key: $API_KEY" "http://localhost:8080/v1/entities?language=en" | jq length
+curl -s -H "X-API-Key: $API_KEY" http://localhost:8080/v1/policies | jq
+curl -s -o /dev/null -w "no-key -> %{http_code}\n" \
+    -H "content-type: application/json" -d '{"text":"hi"}' \
+    http://localhost:8080/v1/redact     # expect 401
+
+
+################################################################################
+# SECTION 7 - RUN THE LANGUAGE SAMPLES (the real demo)
+#
+# NOTE: per-language standalone runbooks + Word guides now live in demo/.
+# Each is self-contained (health check + toolchain install + run):
+#   demo/curl/run-demo.sh        demo/curl/Curl-Demo-Guide.docx
+#   demo/python/run-demo.sh      demo/python/Python-Demo-Guide.docx
+#   demo/typescript/run-demo.sh  demo/typescript/TypeScript-Demo-Guide.docx
+#   demo/java/run-demo.sh        demo/java/Java-Demo-Guide.docx
+#   demo/dotnet/run-demo.sh      demo/dotnet/DotNet-Demo-Guide.docx
+# The commands below are the same steps expanded inline if you prefer that.
+################################################################################
+
+export GATEWAY_URL=http://localhost:8080   # or http://<ec2-ip>:8080 from your laptop
+export GATEWAY_API_KEY=$API_KEY
+
+# ---- PYTHON (no install needed - SDK loads from the repo path) ----
+sudo apt-get install -y python3 python3-pip python3-venv
+python3 -m venv ~/demo-venv && source ~/demo-venv/bin/activate
+pip install httpx pydantic
+cd ~/PII-presidio/samples/python && python sample.py
+
+# ---- TYPESCRIPT/NODE ----
+sudo apt-get install -y nodejs npm        # or nvm for a newer Node
+cd ~/PII-presidio/sdks/typescript && npm install && npm run build
+cd ~/PII-presidio/samples/typescript && node sample.ts
+
+# ---- JAVA ----
+sudo apt-get install -y openjdk-17-jdk-headless
+cd ~/PII-presidio/samples/java && bash run.sh
+
+# ---- .NET ----
+sudo apt-get install -y dotnet-sdk-8.0    # package may need MS feed on older Ubuntu:
+#   wget https://packages.microsoft.com/config/ubuntu/$(lsb_release -rs)/packages-microsoft-prod.deb
+#   sudo dpkg -i packages-microsoft-prod.deb && sudo apt-get update
+cd ~/PII-presidio/samples/dotnet && dotnet run
+
+
+################################################################################
+# SECTION 8 - QUALITY EVALUATION + TESTS
+################################################################################
+
+source ~/demo-venv/bin/activate
+pip install pyyaml pytest httpx respx fastapi "uvicorn[standard]"
+
+# detection quality (precision/recall/F1 on the labeled corpus)
+cd ~/PII-presidio
+python evaluation/evaluate.py --url http://localhost:8080 --api-key "$API_KEY"
+
+# contract tests (golden checks vs the live gateway - run after any upgrade)
+GATEWAY_API_KEY="$API_KEY" python -m pytest contract-tests/ -v
+
+# gateway unit tests (upstream stubbed - no services needed)
+cd gateway && python -m pytest tests/ -v
+
+
+################################################################################
+# SECTION 9 - OPERATE / TROUBLESHOOT
+################################################################################
+
+docker compose ps                       # health status of every service
+docker compose logs presidio-analyzer   # engine startup + warnings
+docker compose logs gateway             # request log (metadata only - no PII)
+docker compose restart gateway          # bounce after .env changes
+
+# body too large?  -> raise MAX_BODY_BYTES / MAX_TEXT_CHARS in .env
+# entity missing?  -> check /v1/entities, add it to config/policies.yaml
+#                     (gateway hot-reloads the file, no restart needed)
+# new policy?      -> add a block under policies: in config/policies.yaml
+# raw keys rejected-> ALLOW_INLINE_KEYS=false means you must use key_ref
+# image redaction? -> needs the presidio-image-redactor container healthy
+# analyzer slow?   -> CPU-bound; scale: docker compose up -d --scale presidio-analyzer=3
+
+docker compose down                     # stop everything
+docker compose down -v                  # stop + drop volumes

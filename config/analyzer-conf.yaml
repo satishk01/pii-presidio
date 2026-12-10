@@ -1,0 +1,19 @@
+# Analyzer engine configuration (mounted as ANALYZER_CONF_FILE).
+#
+# Intentionally permissive at the engine level: detection thresholds are
+# enforced per-request by the gateway's policy profiles (config/policies.yaml),
+# so the same engine can serve multiple products with different strictness.
+supported_languages:
+  - en
+
+# Engine-level floor. Keep at 0 so low-confidence candidates can still be
+# boosted by the context-aware enhancer; real filtering happens in policies.
+default_score_threshold: 0
+
+# Tune the context-aware enhancer. Uncomment to override defaults.
+# context_aware_enhancer:
+#   context_similarity_factor: 0.35
+#   min_score_with_context_similarity: 0.4
+#   context_prefix_count: 5
+#   context_suffix_count: 0
+#   context_matching_mode: substring

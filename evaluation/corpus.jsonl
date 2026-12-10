@@ -1,0 +1,30 @@
+{"id":"c01","text":"Hi, I'm John Smith and my email is john.smith@acme-corp.com.","entities":[{"type":"PERSON","text":"John Smith"},{"type":"EMAIL_ADDRESS","text":"john.smith@acme-corp.com"}]}
+{"id":"c02","text":"Please send the invoice to Maria Garcia at 555-867-5309 before Friday.","entities":[{"type":"PERSON","text":"Maria Garcia"},{"type":"PHONE_NUMBER","text":"555-867-5309"},{"type":"DATE_TIME","text":"Friday"}]}
+{"id":"c03","text":"My SSN is 449-72-1936 and my driver's license is D1234567.","entities":[{"type":"US_SSN","text":"449-72-1936"},{"type":"US_DRIVER_LICENSE","text":"D1234567"}]}
+{"id":"c04","text":"Charge it to card 4111 1111 1111 1111, expiry 12/27.","entities":[{"type":"CREDIT_CARD","text":"4111 1111 1111 1111"},{"type":"DATE_TIME","text":"12/27"}]}
+{"id":"c05","text":"The server at 192.168.1.105 responded in 42ms.","entities":[{"type":"IP_ADDRESS","text":"192.168.1.105"}]}
+{"id":"c06","text":"Priya Raman lives at 42 Baker Street, London.","entities":[{"type":"PERSON","text":"Priya Raman"},{"type":"LOCATION","text":"42 Baker Street"},{"type":"LOCATION","text":"London"}]}
+{"id":"c07","text":"Wire the funds to IBAN DE89370400440532013000 by Monday.","entities":[{"type":"IBAN_CODE","text":"DE89370400440532013000"},{"type":"DATE_TIME","text":"Monday"}]}
+{"id":"c08","text":"Contact dr. Chen at chen.wei@hospital.org or (415) 555-0132.","entities":[{"type":"PERSON","text":"Chen"},{"type":"EMAIL_ADDRESS","text":"chen.wei@hospital.org"},{"type":"PHONE_NUMBER","text":"(415) 555-0132"}]}
+{"id":"c09","text":"BTC wallet: 1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa","entities":[{"type":"CRYPTO","text":"1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"}]}
+{"id":"c10","text":"Book a flight for Wei Zhang on 03/15/2025.","entities":[{"type":"PERSON","text":"Wei Zhang"},{"type":"DATE_TIME","text":"03/15/2025"}]}
+{"id":"c11","text":"Reach out to support@company.io for help.","entities":[{"type":"EMAIL_ADDRESS","text":"support@company.io"}]}
+{"id":"c12","text":"The quarterly report shows revenue growth of 12% in Q3.","entities":[]}
+{"id":"c13","text":"Call me at +44 20 7946 0958 or +1-202-555-0173.","entities":[{"type":"PHONE_NUMBER","text":"+44 20 7946 0958"},{"type":"PHONE_NUMBER","text":"+1-202-555-0173"}]}
+{"id":"c14","text":"Ahmed Al-Farsi, passport number X1234567, arrived yesterday.","entities":[{"type":"PERSON","text":"Ahmed Al-Farsi"},{"type":"IN_PASSPORT","text":"X1234567"},{"type":"DATE_TIME","text":"yesterday"}]}
+{"id":"c15","text":"Patient DOB: 01/22/1963, MRN 884210, attending Dr. Osei.","entities":[{"type":"DATE_TIME","text":"01/22/1963"},{"type":"PERSON","text":"Osei"}]}
+{"id":"c16","text":"Visit https://internal.acme.com/hr/benefits for enrollment details.","entities":[{"type":"URL","text":"https://internal.acme.com/hr/benefits"}]}
+{"id":"c17","text":"Fatima Khan's mobile is 07700 900123, NHS number 943 476 5919.","entities":[{"type":"PERSON","text":"Fatima Khan's"},{"type":"PHONE_NUMBER","text":"07700 900123"},{"type":"UK_NHS","text":"943 476 5919"}]}
+{"id":"c18","text":"Routing number 021000021, account 123456789012.","entities":[{"type":"ABA_ROUTING_NUMBER","text":"021000021"}]}
+{"id":"c19","text":"Aadhaar 2345 6789 0124 belongs to Rohan Sharma.","entities":[{"type":"IN_AADHAAR","text":"2345 6789 0124"},{"type":"PERSON","text":"Rohan Sharma"}]}
+{"id":"c20","text":"Deployment finished at 14:32 UTC. No user data was touched.","entities":[{"type":"DATE_TIME","text":"14:32 UTC"}]}
+{"id":"c21","text":"Reminder: dentist appointment on Tuesday at 9am for Emily Chen, born March 3, 1990.","entities":[{"type":"PERSON","text":"Emily Chen"},{"type":"DATE_TIME","text":"Tuesday"},{"type":"DATE_TIME","text":"9am"},{"type":"DATE_TIME","text":"March 3, 1990"}]}
+{"id":"c22","text":"Send the signed contract to legal@biglaw.com and CC j.doe@biglaw.com.","entities":[{"type":"EMAIL_ADDRESS","text":"legal@biglaw.com"},{"type":"EMAIL_ADDRESS","text":"j.doe@biglaw.com"}]}
+{"id":"c23","text":"ITIN 900-70-1234 was issued to the applicant last year.","entities":[{"type":"US_ITIN","text":"900-70-1234"},{"type":"DATE_TIME","text":"last year"}]}
+{"id":"c24","text":"MacBook reports MAC address 00:1B:44:11:3A:B7 on the network.","entities":[{"type":"MAC_ADDRESS","text":"00:1B:44:11:3A:B7"}]}
+{"id":"c25","text":"Lic. plate AB-1234-C parked outside; owner is Carlos Mendes, +351 912 345 678.","entities":[{"type":"PERSON","text":"Carlos Mendes"},{"type":"PHONE_NUMBER","text":"+351 912 345 678"}]}
+{"id":"c26","text":"Log in with user john.doe - no, that's his actual name John Doe, id 10482.","entities":[{"type":"PERSON","text":"John Doe"}]}
+{"id":"c27","text":"PAN card ABCDE1234F and GSTIN 22ABCDE1234F1ZA on file.","entities":[{"type":"IN_PAN","text":"ABCDE1234F"},{"type":"IN_GSTIN","text":"22ABCDE1234F1ZA"}]}
+{"id":"c28","text":"The backup ran on 2024-06-01 and took 35 minutes.","entities":[{"type":"DATE_TIME","text":"2024-06-01"},{"type":"DATE_TIME","text":"35 minutes"}]}
+{"id":"c29","text":"Passport 530209230 issued in Singapore, NRIC S1234567D.","entities":[{"type":"SG_NRIC_FIN","text":"S1234567D"},{"type":"LOCATION","text":"Singapore"}]}
+{"id":"c30","text":"Grace Hopper called from 10.0.0.254 to debug the compiler.","entities":[{"type":"PERSON","text":"Grace Hopper"},{"type":"IP_ADDRESS","text":"10.0.0.254"}]}

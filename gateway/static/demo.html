@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PII Redaction Gateway — Demo</title>
+<style>
+  :root {
+    --bg: #0f172a; --panel: #1e293b; --panel2: #16202e; --border: #334155;
+    --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8; --accent2: #818cf8;
+    --ok: #34d399; --warn: #fbbf24; --err: #f87171;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+  header { display: flex; align-items: center; gap: 14px; padding: 14px 24px; background: var(--panel2); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  header h1 { font-size: 18px; font-weight: 600; }
+  header h1 span { color: var(--accent); }
+  .badge { font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); cursor: pointer; user-select: none; }
+  .badge.ok { color: var(--ok); border-color: var(--ok); }
+  .badge.degraded { color: var(--warn); border-color: var(--warn); }
+  .badge.err { color: var(--err); border-color: var(--err); }
+  .badge.off { color: var(--muted); }
+  .apikey { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  .apikey input { width: 240px; }
+  input, textarea, select { background: var(--panel2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 13px; font-family: inherit; }
+  input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); }
+  textarea { width: 100%; resize: vertical; font-family: Consolas, "Courier New", monospace; line-height: 1.5; }
+  button { background: var(--accent); color: #082f49; border: none; border-radius: 6px; padding: 9px 18px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  button:hover { filter: brightness(1.1); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button.ghost { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+  nav { display: flex; gap: 4px; padding: 0 24px; background: var(--panel2); border-bottom: 1px solid var(--border); }
+  nav button { background: transparent; color: var(--muted); border-radius: 0; border-bottom: 2px solid transparent; padding: 12px 16px; font-weight: 500; }
+  nav button.active { color: var(--accent); border-bottom-color: var(--accent); }
+  main { max-width: 1100px; margin: 24px auto; padding: 0 24px; }
+  .tab { display: none; }
+  .tab.active { display: block; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 20px; margin-bottom: 16px; }
+  .card h3 { font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 12px; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  .row label { font-size: 13px; color: var(--muted); }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 800px) { .cols { grid-template-columns: 1fr; } }
+  pre { background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; padding: 14px; font-size: 13px; line-height: 1.55; overflow-x: auto; white-space: pre-wrap; word-break: break-word; min-height: 60px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .chip { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #0e7490; color: #cffafe; }
+  .chip small { color: #a5f3fc; margin-left: 4px; }
+  .statusline { font-size: 12px; color: var(--muted); margin-top: 10px; }
+  .statusline.err { color: var(--err); }
+  img.out { max-width: 100%; border-radius: 8px; border: 1px solid var(--border); display: block; }
+  mark.pii { background: rgba(56,189,248,.25); color: #bae6fd; padding: 0 3px; border-radius: 3px; border-bottom: 1px solid var(--accent); }
+  .filedrop { border: 1.5px dashed var(--border); border-radius: 8px; padding: 26px; text-align: center; color: var(--muted); font-size: 13px; }
+  .filedrop input { display: none; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>PII Redaction Gateway <span>demo</span></h1>
+  <span id="healthBadge" class="badge off" title="Click to refresh">health: —</span>
+  <span id="backendBadges" style="font-size:12px;color:var(--muted)"></span>
+  <div class="apikey">
+    <label for="apiKey">X-API-Key</label>
+    <input id="apiKey" type="password" placeholder="paste your API key" autocomplete="off">
+  </div>
+</header>
+
+<nav>
+  <button class="active" data-tab="text">Redact Text</button>
+  <button data-tab="batch">Batch</button>
+  <button data-tab="json">Redact JSON</button>
+  <button data-tab="crypto">Encrypt → Decrypt</button>
+  <button data-tab="image">Redact Image</button>
+</nav>
+
+<main>
+
+<!-- ============ TAB: TEXT ============ -->
+<section id="tab-text" class="tab active">
+  <div class="card">
+    <div class="row">
+      <label>Policy</label>
+      <select id="textPolicy"><option value="">loading…</option></select>
+      <label>Language</label>
+      <select id="textLang"><option value="en">en</option></select>
+      <button class="ghost" onclick="fillSample('text')">Load sample</button>
+    </div>
+    <textarea id="textIn" rows="4" placeholder="Enter text containing PII…"></textarea>
+    <div class="row" style="margin-top:12px">
+      <button onclick="doRedact()">Redact</button>
+      <span id="textStatus" class="statusline"></span>
+    </div>
+  </div>
+  <div class="cols">
+    <div class="card"><h3>Redacted output</h3><pre id="textOut">—</pre></div>
+    <div class="card"><h3>Entities found</h3><div id="textEntities" class="chips"></div><pre id="textEntitiesRaw" style="margin-top:10px;max-height:260px">—</pre></div>
+  </div>
+</section>
+
+<!-- ============ TAB: BATCH ============ -->
+<section id="tab-batch" class="tab">
+  <div class="card">
+    <div class="row">
+      <label>Policy</label>
+      <select id="batchPolicy"><option value="">loading…</option></select>
+      <button class="ghost" onclick="fillSample('batch')">Load sample</button>
+    </div>
+    <textarea id="batchIn" rows="5" placeholder="One text per line…"></textarea>
+    <div class="row" style="margin-top:12px">
+      <button onclick="doBatch()">Redact batch</button>
+      <span id="batchStatus" class="statusline"></span>
+    </div>
+  </div>
+  <div class="card"><h3>Results</h3><pre id="batchOut">—</pre></div>
+</section>
+
+<!-- ============ TAB: JSON ============ -->
+<section id="tab-json" class="tab">
+  <div class="card">
+    <div class="row">
+      <label>Policy</label>
+      <select id="jsonPolicy"><option value="">loading…</option></select>
+      <button class="ghost" onclick="fillSample('json')">Load sample</button>
+    </div>
+    <textarea id="jsonIn" rows="8" placeholder='{"customer":{"name":"…","email":"…"}}'></textarea>
+    <div class="row" style="margin-top:12px">
+      <button onclick="doJson()">Redact JSON</button>
+      <span id="jsonStatus" class="statusline"></span>
+    </div>
+  </div>
+  <div class="card"><h3>Redacted JSON</h3><pre id="jsonOut">—</pre></div>
+</section>
+
+<!-- ============ TAB: CRYPTO ============ -->
+<section id="tab-crypto" class="tab">
+  <div class="card">
+    <div class="row">
+      <label>Key ref</label>
+      <input id="cryptoKeyRef" value="default" style="width:140px">
+      <button class="ghost" onclick="fillSample('crypto')">Load sample</button>
+    </div>
+    <textarea id="cryptoIn" rows="3" placeholder="Text containing PII to encrypt…"></textarea>
+    <div class="row" style="margin-top:12px">
+      <button onclick="doEncrypt()">1. Encrypt</button>
+      <button id="decryptBtn" onclick="doDecrypt()" disabled>2. Deanonymize</button>
+      <span id="cryptoStatus" class="statusline"></span>
+    </div>
+  </div>
+  <div class="cols">
+    <div class="card"><h3>Encrypted</h3><pre id="cryptoOut">—</pre></div>
+    <div class="card"><h3>Decrypted</h3><pre id="cryptoDec">—</pre></div>
+  </div>
+</section>
+
+<!-- ============ TAB: IMAGE ============ -->
+<section id="tab-image" class="tab">
+  <div class="card">
+    <h3>Image with PII (PNG/JPEG)</h3>
+    <div class="filedrop" onclick="document.getElementById('imgFile').click()">
+      Click to choose an image
+      <input id="imgFile" type="file" accept="image/png,image/jpeg" onchange="imgChosen(this)">
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button onclick="doImage()">Redact image</button>
+      <span id="imgStatus" class="statusline"></span>
+    </div>
+  </div>
+  <div class="cols">
+    <div class="card"><h3>Before</h3><img id="imgBefore" class="out" alt=""></div>
+    <div class="card"><h3>After</h3><img id="imgAfter" class="out" alt=""></div>
+  </div>
+</section>
+
+</main>
+
+<script>
+"use strict";
+
+const SAMPLES = {
+  text: "Hi, I'm Priya Raman. You can reach me at priya.raman@acme-corp.com or +1-202-555-0173. My SSN is 449-72-1936 and my card is 4111 1111 1111 1111.",
+  batch: [
+    "Contact Maria Garcia at maria.g@example.com",
+    "Server 10.0.0.254 failed at 14:32 UTC",
+    "Wire the funds to IBAN DE89370400440532013000"
+  ].join("\n"),
+  json: JSON.stringify({
+    customer: { name: "Fatima Khan", email: "fatima.khan@shop.co" },
+    notes: "Called from 07700 900123 on Tuesday",
+    order_total: 149.99, vip: true
+  }, null, 2),
+  crypto: "Patient John Smith, SSN 449-72-1936, card 4111 1111 1111 1111."
+};
+
+let lastEncryptItems = null;
+let lastEncryptText = null;
+let imageB64 = null;
+
+// ---------- plumbing ----------
+
+function apiKey() { return document.getElementById("apiKey").value.trim(); }
+
+async function call(path, body) {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-API-Key": apiKey() },
+    body: JSON.stringify(body)
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    const e = data && data.error ? data.error : {};
+    throw new Error(`${res.status} ${e.code || "error"}: ${e.message || "request failed"} (correlation ${e.correlation_id || "-"})`);
+  }
+  return data;
+}
+
+function setStatus(id, msg, isErr) {
+  const el = document.getElementById(id);
+  el.textContent = msg || "";
+  el.className = "statusline" + (isErr ? " err" : "");
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+async function refreshHealth() {
+  const badge = document.getElementById("healthBadge");
+  const backends = document.getElementById("backendBadges");
+  try {
+    const res = await fetch("/v1/health");
+    const d = await res.json();
+    badge.textContent = "health: " + d.status;
+    badge.className = "badge " + (d.status === "ok" ? "ok" : "degraded");
+    backends.textContent = Object.entries(d.backends || {})
+      .map(([k, v]) => `${k}:${v}`).join("  ·  ");
+  } catch {
+    badge.textContent = "health: unreachable";
+    badge.className = "badge err";
+    backends.textContent = "";
+  }
+}
+
+async function loadPolicies() {
+  try {
+    const res = await fetch("/v1/policies", { headers: { "X-API-Key": apiKey() } });
+    const d = await res.json();
+    const names = (d.policies || []);
+    for (const sel of ["textPolicy", "batchPolicy", "jsonPolicy"]) {
+      document.getElementById(sel).innerHTML =
+        names.map(n => `<option ${n === "default" ? "selected" : ""}>${n}</option>`).join("");
+    }
+  } catch {
+    // leave "loading…" — happens when API key not entered yet
+  }
+}
+
+document.getElementById("apiKey").addEventListener("input", loadPolicies);
+document.getElementById("healthBadge").addEventListener("click", refreshHealth);
+
+// tabs
+document.querySelectorAll("nav button").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("nav button").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+  });
+});
+
+function fillSample(which) {
+  if (which === "text")   document.getElementById("textIn").value = SAMPLES.text;
+  if (which === "batch")  document.getElementById("batchIn").value = SAMPLES.batch;
+  if (which === "json")   document.getElementById("jsonIn").value = SAMPLES.json;
+  if (which === "crypto") document.getElementById("cryptoIn").value = SAMPLES.crypto;
+}
+
+// ---------- demo actions ----------
+
+async function doRedact() {
+  const text = document.getElementById("textIn").value;
+  const policy = document.getElementById("textPolicy").value;
+  const t0 = performance.now();
+  setStatus("textStatus", "working…");
+  try {
+    const d = await call("/v1/redact", { text, language: document.getElementById("textLang").value, policy });
+    const entities = (d.results && d.results[0] && d.results[0].entities_found) || [];
+    document.getElementById("textOut").textContent = d.text || "—";
+    document.getElementById("textEntities").innerHTML = entities.map(e =>
+      `<span class="chip">${escapeHtml(e.entity_type)}<small>${(e.score ?? 0).toFixed(2)}</small></span>`).join("");
+    document.getElementById("textEntitiesRaw").textContent = JSON.stringify(entities, null, 2);
+    setStatus("textStatus", `${entities.length} entities · ${(performance.now() - t0).toFixed(0)} ms`);
+  } catch (e) { setStatus("textStatus", e.message, true); }
+}
+
+async function doBatch() {
+  const texts = document.getElementById("batchIn").value.split("\n").map(s => s.trim()).filter(Boolean);
+  const policy = document.getElementById("batchPolicy").value;
+  const t0 = performance.now();
+  setStatus("batchStatus", "working…");
+  try {
+    const d = await call("/v1/redact", { text: texts, policy });
+    const out = texts.map((orig, i) => `IN : ${orig}\nOUT: ${(d.texts || [])[i] || ""}`).join("\n\n");
+    document.getElementById("batchOut").textContent = out;
+    setStatus("batchStatus", `${texts.length} texts · ${(performance.now() - t0).toFixed(0)} ms`);
+  } catch (e) { setStatus("batchStatus", e.message, true); }
+}
+
+async function doJson() {
+  const raw = document.getElementById("jsonIn").value;
+  const policy = document.getElementById("jsonPolicy").value;
+  let data;
+  try { data = JSON.parse(raw); }
+  catch { setStatus("jsonStatus", "input is not valid JSON", true); return; }
+  const t0 = performance.now();
+  setStatus("jsonStatus", "working…");
+  try {
+    const d = await call("/v1/redact-json", { data, policy });
+    document.getElementById("jsonOut").textContent = JSON.stringify(d.data, null, 2);
+    setStatus("jsonStatus",
+      `${d.strings_scanned} strings scanned · ${(d.entities_found || []).length} entities · ${(performance.now() - t0).toFixed(0)} ms`);
+  } catch (e) { setStatus("jsonStatus", e.message, true); }
+}
+
+async function doEncrypt() {
+  const text = document.getElementById("cryptoIn").value;
+  const keyRef = document.getElementById("cryptoKeyRef").value.trim() || "default";
+  setStatus("cryptoStatus", "encrypting…");
+  document.getElementById("cryptoDec").textContent = "—";
+  try {
+    const d = await call("/v1/redact", {
+      text, entities: ["US_SSN", "CREDIT_CARD", "PERSON"],
+      operators: { DEFAULT: { type: "encrypt", key_ref: keyRef } }
+    });
+    lastEncryptText = d.text;
+    lastEncryptItems = (d.results && d.results[0] && d.results[0].items) || [];
+    document.getElementById("cryptoOut").textContent = d.text;
+    document.getElementById("decryptBtn").disabled = false;
+    setStatus("cryptoStatus", "encrypted — now deanonymize to reverse it");
+  } catch (e) { setStatus("cryptoStatus", e.message, true); }
+}
+
+async function doDecrypt() {
+  const keyRef = document.getElementById("cryptoKeyRef").value.trim() || "default";
+  setStatus("cryptoStatus", "decrypting…");
+  try {
+    const d = await call("/v1/deanonymize", {
+      text: lastEncryptText,
+      anonymizer_results: lastEncryptItems,
+      deanonymizers: { DEFAULT: { type: "decrypt", key_ref: keyRef } }
+    });
+    document.getElementById("cryptoDec").textContent = d.text;
+    setStatus("cryptoStatus", "roundtrip complete");
+  } catch (e) { setStatus("cryptoStatus", e.message, true); }
+}
+
+function imgChosen(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const dataUrl = reader.result;
+    imageB64 = String(dataUrl).split(",")[1];
+    document.getElementById("imgBefore").src = dataUrl;
+    setStatus("imgStatus", `loaded ${file.name} (${Math.round(file.size / 1024)} KB)`);
+  };
+  reader.readAsDataURL(file);
+}
+
+async function doImage() {
+  if (!imageB64) { setStatus("imgStatus", "choose an image first", true); return; }
+  setStatus("imgStatus", "redacting… (OCR can take a few seconds)");
+  try {
+    const d = await call("/v1/redact-image", { image: imageB64 });
+    document.getElementById("imgAfter").src = "data:image/png;base64," + d.image;
+    setStatus("imgStatus", "done");
+  } catch (e) { setStatus("imgStatus", e.message, true); }
+}
+
+// boot
+fillSample("text"); fillSample("batch"); fillSample("json"); fillSample("crypto");
+refreshHealth(); loadPolicies();
+</script>
+</body>
+</html>
